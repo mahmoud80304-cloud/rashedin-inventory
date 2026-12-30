@@ -195,7 +195,7 @@ function App(){
       {error&&<p className="error">{error}</p>}
 
       {tab==='items'&&<>
-        <section className="card">
+       {role!=='viewer'&&<section className="card">
           <h2>إضافة صنف</h2>
           <form className="grid" onSubmit={add}>
             <label>اسم الصنف<input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label>
@@ -203,7 +203,7 @@ function App(){
             <label>الحد الأدنى<input type="number" min="0" value={form.min_qty} onChange={e=>setForm({...form,min_qty:e.target.value})}/></label>
             <button disabled={busy}>إضافة الصنف</button>
           </form>
-        </section>
+       </section>}
 
         <section className="card">
           <h2>الأصناف</h2>
@@ -215,10 +215,10 @@ function App(){
                 {filtered.map(x=><tr key={x.id}>
                   <td>
                     {x.photo_display_url?<img className="thumb" src={x.photo_display_url}/>:<span className="placeholder">بدون صورة</span>}
-                    <input aria-label="رفع صورة الصنف" type="file" accept="image/*" onChange={e=>uploadPhoto(x.id,e.target.files?.[0])}/>
+                    {role!=='viewer'&&<input aria-label="رفع صورة الصنف" type="file" accept="image/*" onChange={e=>uploadPhoto(x.id,e.target.files?.[0])}/>}
                   </td>
                   <td>{x.name}</td><td>{x.unit}</td><td>{x.quantity}</td><td>{x.min_qty}</td>
-                  <td><button className="light" onClick={()=>setEdit({...x})}>تعديل</button></td>
+                <td>{role!=='viewer'&&<button className="light" onClick={()=>setEdit({...x})}>تعديل</button>}</td>
                 </tr>)}
               </tbody>
             </table>
