@@ -35,7 +35,9 @@ function App(){
  async function uploadPhoto(id,file){if(!file)return;const ext=file.name.split('.').pop().toLowerCase();const path=`${id}/${crypto.randomUUID()}.${ext}`;const{error:upErr}=await supabase.storage.from('product-photos').upload(path,file,{upsert:false});if(upErr){setError(upErr.message);return}const{error}=await supabase.from('products').update({image_url:path}).eq('id',id);if(error)setError(error.message);load()}
  async function doMove(e){e.preventDefault();setBusy(true);const{error}=await supabase.rpc('record_stock_movement',{p_product_id:move.product_id,p_kind:move.kind,p_quantity:Number(move.quantity),p_note:move.note||''});setBusy(false);if(error)setError(error.message);else{setMove({product_id:'',kind:'in',quantity:1,note:''});load()}}
  const filtered=useMemo(()=>items.filter(x=>x.name.toLowerCase().includes(search.toLowerCase())),[items,search]);
- if(!supabase)return <main className="wrap"><header><div><h1>الراشدين للسياحة</h1><p>نظام إدارة المخازن المركزي</p></header><section className="card"><h2>يلزم إعداد الاتصال بقاعدة البيانات</h2><p>أنشئي مشروع Supabase، ثم ضعي رابط المشروع ومفتاح anon في ملف .env.local كما هو موضح في دليل التشغيل.</p><p>لا تضعي service_role key داخل هذا الموقع أو تشاركيه مع أي شخص.</p></section></main>;
+
+if(!supabase)return <main className="wrap"><header><div><h1>الراشدين للسياحة</h1><p>نظام إدارة المخازن المركزي</p></div></header><section className="card"><h2>يلزم إعداد الاتصال بقاعدة البيانات</h2><p>أنشئي مشروع Supabase، ثم ضعي رابط المشروع ومفتاح anon في ملف .env.local كما هو موضح في دليل التشغيل.</p><p>لا تضعي service_role key داخل هذا الموقع أو تشاركيه مع أي شخص.</p></section></main>;
+
  if(!session)return <main className="login"><header><h1>الراشدين للسياحة</h1><p>تسجيل دخول نظام المخازن</p></header><form className="card" onSubmit={login}><label>البريد الإلكتروني<input name="email" type="email" required/></label><label>كلمة المرور<input name="password" type="password" required/></label><button disabled={busy}>دخول</button>{error&&<p className="error">{error}</p>}</form></main>;
 
 return (
