@@ -187,7 +187,7 @@ function App(){
       <nav>
         {[
           ['items','الأصناف والجرد'],
-          ['movement','إضافة وصرف'],
+       ...(role!=='viewer'?[['movement','إضافة وصرف']]:[]),
           ['history','سجل الحركات']
         ].map(([k,v])=><button className={tab===k?'selected':''} onClick={()=>setTab(k)} key={k}>{v}</button>)}
       </nav>
@@ -226,7 +226,7 @@ function App(){
         </section>
       </>}
 
-      {tab==='movement'&&<section className="card">
+    {tab==='movement'&&role!=='viewer'&&<section className="card">
         <h2>تسجيل حركة مخزنية</h2>
         <form className="grid" onSubmit={doMove}>
           <label>الصنف<select required value={move.product_id} onChange={e=>setMove({...move,product_id:e.target.value})}><option value="">اختاري صنفاً</option>{items.map(x=><option key={x.id} value={x.id}>{x.name} — الرصيد {x.quantity}</option>)}</select></label>
