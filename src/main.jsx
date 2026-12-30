@@ -88,14 +88,34 @@ function App(){
 
   async function saveEdit(e){
     e.preventDefault();
-    const {error}=await supabase.from('products')
-      .update({name:edit.name,unit:edit.unit,min_qty:Number(edit.min_qty),...(role==='admin'?{quantity:Number(edit.quantity)}:{})})
+    setBusy(true);
+    setError('');
+    const currentQty=Number(items.find(x=>x.id===edit.id)?.quantity??0);
+    const newQty=Number(edit.quantity??currentQty);
+    const {error:updateError}=await supabase.from('products')
+      .update({name:edit.name,unit:edit.unit,min_qty:Number(edit.min_qty)})
       .eq('id',edit.id);
-    if(error)setError(error.message);
-    else{
-      setEdit(null);
-      load();
+    if(updateError){
+      setBusy(false);
+      setError(updateError.message);
+      return;
     }
+    if(role==='admin'&&newQty!==currentQty){
+      const {error:movementError}=await supabase.rpc('record_stock_movement',{
+        p_product_id:edit.id,
+        p_kind:'adjust',
+        p_quantity:newQty,
+        p_note:`تسوية تلقائية من تعديل الصنف: الرصيد السابق ${currentQty}، الرصيد الجديد ${newQty}`
+      });
+      if(movementError){
+        setBusy(false);
+        setError(movementError.message);
+        return;
+      }
+    }
+    setBusy(false);
+    setEdit(null);
+    load();
   }
 
   async function uploadPhoto(id,file){
@@ -260,7 +280,7 @@ function App(){
           <label>الوحدة<input value={edit.unit} onChange={e=>setEdit({...edit,unit:e.target.value})}/></label>
           <label>الحد الأدنى<input type="number" min="0" value={edit.min_qty} onChange={e=>setEdit({...edit,min_qty:e.target.value})}/></label>
            {role==='admin'&&<label>الرصيد الحالي<input type="number" min="0" step="any" value={edit.quantity??0} onChange={e=>setEdit({...edit,quantity:e.target.value})}/></label>}
-          <button>حفظ</button>
+          <button disabled={busy}>حفظ</button>
           <button type="button" className="light" onClick={()=>setEdit(null)}>إلغاء</button>
         </form>
       </div>}
