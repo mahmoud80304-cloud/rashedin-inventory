@@ -5,7 +5,7 @@ import'./style.css';
 const url=import.meta.env.VITE_SUPABASE_URL, anon=import.meta.env.VITE_SUPABASE_ANON_KEY;
 const supabase=url&&anon?createClient(url,anon):null;
 function App(){
- const [session,setSession]=useState(null),[role,setRole]=useState(''),[nulitems,setItems]=useState([]),[moves,setMoves]=useState([]),[tab,setTab]=useState('items'),[search,setSearch]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [session,setSession]=useState(null),[role,setRole]=useState(''),[items,setItems]=useState([]),[moves,setMoves]=useState([]),[tab,setTab]=useState('items'),[search,setSearch]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [form,setForm]=useState({name:'',unit:'قطعة',min_qty:0}),[move,setMove]=useState({product_id:'',kind:'in',quantity:1,note:''});
  const [edit,setEdit]=useState(null);
  useEffect(()=>{if(!supabase)return;supabase.auth.getSession().then(({data})=>setSession(data.session));const{data:{subscription}}=supabase.auth.onAuthStateChange((_e,s)=>setSession(s));return()=>subscription.unsubscribe()},[]);
