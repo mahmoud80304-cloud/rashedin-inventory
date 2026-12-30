@@ -37,11 +37,27 @@ function App(){
  const filtered=useMemo(()=>items.filter(x=>x.name.toLowerCase().includes(search.toLowerCase())),[items,search]);
  if(!supabase)return <main className="wrap"><header><div><h1>الراشدين للسياحة</h1><p>نظام إدارة المخازن المركزي</p></header><section className="card"><h2>يلزم إعداد الاتصال بقاعدة البيانات</h2><p>أنشئي مشروع Supabase، ثم ضعي رابط المشروع ومفتاح anon في ملف .env.local كما هو موضح في دليل التشغيل.</p><p>لا تضعي service_role key داخل هذا الموقع أو تشاركيه مع أي شخص.</p></section></main>;
  if(!session)return <main className="login"><header><h1>الراشدين للسياحة</h1><p>تسجيل دخول نظام المخازن</p></header><form className="card" onSubmit={login}><label>البريد الإلكتروني<input name="email" type="email" required/></label><label>كلمة المرور<input name="password" type="password" required/></label><button disabled={busy}>دخول</button>{error&&<p className="error">{error}</p>}</form></main>;
- return <main className="wrap"><header><div>
-<h1>الراشدين للسياحة</h1>
-<p>نظام إدارة المخازن المركزي</p>
-<p>الصلاحية: {role==='admin'?'مدير النظام':role==='storekeeper'?'أمين المخزن':'مشاهدة فقط'}</p>
-</div><button className="light" onClick={()=>supabase.auth.signOut()}>تسجيل خروج</button></header>
+
+return (
+  <main className="wrap">
+    <header>
+      <div>
+        <h1>الراشدين للسياحة</h1>
+        <p>نظام إدارة المخازن المركزي</p>
+        <p>
+          الصلاحية: {
+            role === 'admin'
+              ? 'مدير النظام'
+              : role === 'storekeeper'
+                ? 'أمين المخزن'
+                : 'مشاهدة فقط'
+          }
+        </p>
+      </div>
+      <button className="light" onClick={() => supabase.auth.signOut()}>
+        تسجيل خروج
+      </button>
+    </header>
  <section className="stats"><div className="card"><small>عدد الأصناف</small><b>{items.length}</b></div><div className="card"><small>إجمالي الرصيد</small><b>{items.reduce((s,x)=>s+Number(x.quantity),0)}</b></div><div className="card"><small>تحت الحد الأدنى</small><b>{items.filter(x=>Number(x.quantity)<=Number(x.min_qty)).length}</b></div></section>
  <nav>{[['items','الأصناف والجرد'],['movement','إضافة وصرف'],['history','سجل الحركات']].map(([k,v])=><button className={tab===k?'selected':''} onClick={()=>setTab(k)} key={k}>{v}</button>)}</nav>
  {error&&<p className="error">{error}</p>}
