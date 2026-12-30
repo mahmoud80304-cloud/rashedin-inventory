@@ -37,7 +37,7 @@ function App(){
  const filtered=useMemo(()=>items.filter(x=>x.name.toLowerCase().includes(search.toLowerCase())),[items,search]);
  if(!supabase)return <main className="wrap"><header><h1>الراشدين للسياحة</h1><p>نظام إدارة المخازن المركزي</p></header><section className="card"><h2>يلزم إعداد الاتصال بقاعدة البيانات</h2><p>أنشئي مشروع Supabase، ثم ضعي رابط المشروع ومفتاح anon في ملف .env.local كما هو موضح في دليل التشغيل.</p><p>لا تضعي service_role key داخل هذا الموقع أو تشاركيه مع أي شخص.</p></section></main>;
  if(!session)return <main className="login"><header><h1>الراشدين للسياحة</h1><p>تسجيل دخول نظام المخازن</p></header><form className="card" onSubmit={login}><label>البريد الإلكتروني<input name="email" type="email" required/></label><label>كلمة المرور<input name="password" type="password" required/></label><button disabled={busy}>دخول</button>{error&&<p className="error">{error}</p>}</form></main>;
- return <main className="wrap"><header><<div>
+ return <main className="wrap"><header><div>
 <h1>الراشدين للسياحة</h1>
 <p>نظام إدارة المخازن المركزي</p>
 <p>الصلاحية: {role==='admin'?'مدير النظام':role==='storekeeper'?'أمين المخزن':'مشاهدة فقط'}</p>
