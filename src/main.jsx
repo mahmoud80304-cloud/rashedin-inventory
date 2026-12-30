@@ -17,7 +17,7 @@ function App(){
   const [search,setSearch]=useState('');
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
-  const [form,setForm]=useState({name:'',unit:'قطعة',min_qty:0});
+  const [form,setForm]=useState({name:'',unit:'قطعة',min_qty:0,quantity:0});
   const [move,setMove]=useState({product_id:'',kind:'in',quantity:1,note:''});
   const [edit,setEdit]=useState(null);
 
@@ -77,11 +77,11 @@ function App(){
   async function add(e){
     e.preventDefault();
     setBusy(true);
-    const {error}=await supabase.from('products').insert({...form,name:form.name.trim()});
+    const {error}=await supabase.from('products').insert({...form,name:form.name.trim(),min_qty:Number(form.min_qty),quantity:Number(form.quantity)});
     setBusy(false);
     if(error)setError(error.message);
     else{
-      setForm({name:'',unit:'قطعة',min_qty:0});
+      setForm({name:'',unit:'قطعة',min_qty:0,quantity:0});
       load();
     }
   }
@@ -89,7 +89,7 @@ function App(){
   async function saveEdit(e){
     e.preventDefault();
     const {error}=await supabase.from('products')
-      .update({name:edit.name,unit:edit.unit,min_qty:Number(edit.min_qty)})
+      .update({name:edit.name,unit:edit.unit,min_qty:Number(edit.min_qty),...(role==='admin'?{quantity:Number(edit.quantity)}:{})})
       .eq('id',edit.id);
     if(error)setError(error.message);
     else{
@@ -201,6 +201,7 @@ function App(){
             <label>اسم الصنف<input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label>
             <label>الوحدة<select value={form.unit} onChange={e=>setForm({...form,unit:e.target.value})}>{['قطعة','شنطة','كرتونة','طقم','متر','أخرى'].map(x=><option key={x}>{x}</option>)}</select></label>
             <label>الحد الأدنى<input type="number" min="0" value={form.min_qty} onChange={e=>setForm({...form,min_qty:e.target.value})}/></label>
+             {role==='admin'&&<label>الرصيد الابتدائي<input type="number" min="0" step="any" value={form.quantity} onChange={e=>setForm({...form,quantity:e.target.value})}/></label>}
             <button disabled={busy}>إضافة الصنف</button>
           </form>
        </section>}
@@ -258,6 +259,7 @@ function App(){
           <label>الاسم<input value={edit.name} onChange={e=>setEdit({...edit,name:e.target.value})}/></label>
           <label>الوحدة<input value={edit.unit} onChange={e=>setEdit({...edit,unit:e.target.value})}/></label>
           <label>الحد الأدنى<input type="number" min="0" value={edit.min_qty} onChange={e=>setEdit({...edit,min_qty:e.target.value})}/></label>
+           {role==='admin'&&<label>الرصيد الحالي<input type="number" min="0" step="any" value={edit.quantity??0} onChange={e=>setEdit({...edit,quantity:e.target.value})}/></label>}
           <button>حفظ</button>
           <button type="button" className="light" onClick={()=>setEdit(null)}>إلغاء</button>
         </form>
