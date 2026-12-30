@@ -1,72 +1,269 @@
+
 import React,{useEffect,useMemo,useState} from 'react';
 import{createRoot}from'react-dom/client';
 import{createClient}from'@supabase/supabase-js';
 import'./style.css';
-const url=import.meta.env.VITE_SUPABASE_URL, anon=import.meta.env.VITE_SUPABASE_ANON_KEY;
+
+const url=import.meta.env.VITE_SUPABASE_URL;
+const anon=import.meta.env.VITE_SUPABASE_ANON_KEY;
 const supabase=url&&anon?createClient(url,anon):null;
+
 function App(){
- const [session,setSession]=useState(null),[role,setRole]=useState(''),[items,setItems]=useState([]),[moves,setMoves]=useState([]),[tab,setTab]=useState('items'),[search,setSearch]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
- const [form,setForm]=useState({name:'',unit:'قطعة',min_qty:0}),[move,setMove]=useState({product_id:'',kind:'in',quantity:1,note:''});
- const [edit,setEdit]=useState(null);
- useEffect(()=>{if(!supabase)return;supabase.auth.getSession().then(({data})=>setSession(data.session));const{data:{subscription}}=supabase.auth.onAuthStateChange((_e,s)=>setSession(s));return()=>subscription.unsubscribe()},[]);
- async function load(){if(!supabase||!session)return;const [p,m]=await Promise.all([supabase.from('products').select('*').order('name'),supabase.from('stock_movements').select('*,products(name)').order('created_at',{ascending:false}).limit(200)]);if(p.error)setError(p.error.message);else{
-   const hydrated=await Promise.all(p.data.map(async item=>{
-     if(!item.image_url)return item;
-     const {data}=await supabase.storage.from('product-photos').createSignedUrl(item.image_url,3600);
-     return {...item,photo_display_url:data?.signedUrl||''};
-   }));
-   setItems(hydrated);
- }if(m.error)setError(m.error.message);else setMoves(m.data)}
- useEffect(()=>{load()},[session]);
- useEffect(()=>{
- if(!session)return;
- supabase.from('user_roles')
- .select('role')
- .eq('user_id',session.user.id)
- .single()
- .then(({data,error})=>{
-   if(error)setError(error.message);
-   else setRole(data.role);
- });
-},[session]);
- async function login(e){e.preventDefault();setBusy(true);setError('');const fd=new FormData(e.currentTarget);const{error}=await supabase.auth.signInWithPassword({email:fd.get('email'),password:fd.get('password')});setBusy(false);if(error)setError(error.message)}
- async function add(e){e.preventDefault();setBusy(true);const{error}=await supabase.from('products').insert({...form,name:form.name.trim()});setBusy(false);if(error)setError(error.message);else{setForm({name:'',unit:'قطعة',min_qty:0});load()}}
- async function saveEdit(e){e.preventDefault();const{error}=await supabase.from('products').update({name:edit.name,unit:edit.unit,min_qty:Number(edit.min_qty)}).eq('id',edit.id);if(error)setError(error.message);else{setEdit(null);load()}}
- async function uploadPhoto(id,file){if(!file)return;const ext=file.name.split('.').pop().toLowerCase();const path=`${id}/${crypto.randomUUID()}.${ext}`;const{error:upErr}=await supabase.storage.from('product-photos').upload(path,file,{upsert:false});if(upErr){setError(upErr.message);return}const{error}=await supabase.from('products').update({image_url:path}).eq('id',id);if(error)setError(error.message);load()}
- async function doMove(e){e.preventDefault();setBusy(true);const{error}=await supabase.rpc('record_stock_movement',{p_product_id:move.product_id,p_kind:move.kind,p_quantity:Number(move.quantity),p_note:move.note||''});setBusy(false);if(error)setError(error.message);else{setMove({product_id:'',kind:'in',quantity:1,note:''});load()}}
- const filtered=useMemo(()=>items.filter(x=>x.name.toLowerCase().includes(search.toLowerCase())),[items,search]);
+  const [session,setSession]=useState(null);
+  const [role,setRole]=useState('');
+  const [items,setItems]=useState([]);
+  const [moves,setMoves]=useState([]);
+  const [tab,setTab]=useState('items');
+  const [search,setSearch]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const [form,setForm]=useState({name:'',unit:'قطعة',min_qty:0});
+  const [move,setMove]=useState({product_id:'',kind:'in',quantity:1,note:''});
+  const [edit,setEdit]=useState(null);
 
-if(!supabase)return <main className="wrap"><header><div><h1>الراشدين للسياحة</h1><p>نظام إدارة المخازن المركزي</p></div></header><section className="card"><h2>يلزم إعداد الاتصال بقاعدة البيانات</h2><p>أنشئي مشروع Supabase، ثم ضعي رابط المشروع ومفتاح anon في ملف .env.local كما هو موضح في دليل التشغيل.</p><p>لا تضعي service_role key داخل هذا الموقع أو تشاركيه مع أي شخص.</p></section></main>;
+  useEffect(()=>{
+    if(!supabase)return;
+    supabase.auth.getSession().then(({data})=>setSession(data.session));
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_e,s)=>setSession(s));
+    return ()=>subscription.unsubscribe();
+  },[]);
 
- if(!session)return <main className="login"><header><h1>الراشدين للسياحة</h1><p>تسجيل دخول نظام المخازن</p></header><form className="card" onSubmit={login}><label>البريد الإلكتروني<input name="email" type="email" required/></label><label>كلمة المرور<input name="password" type="password" required/></label><button disabled={busy}>دخول</button>{error&&<p className="error">{error}</p>}</form></main>;
+  async function load(){
+    if(!supabase||!session)return;
+    const [p,m]=await Promise.all([
+      supabase.from('products').select('*').order('name'),
+      supabase.from('stock_movements').select('*,products(name)').order('created_at',{ascending:false}).limit(200)
+    ]);
+    if(p.error)setError(p.error.message);
+    else{
+      const hydrated=await Promise.all(p.data.map(async item=>{
+        if(!item.image_url)return item;
+        const {data}=await supabase.storage.from('product-photos').createSignedUrl(item.image_url,3600);
+        return {...item,photo_display_url:data?.signedUrl||''};
+      }));
+      setItems(hydrated);
+    }
+    if(m.error)setError(m.error.message);
+    else setMoves(m.data);
+  }
 
-return (
-  <main className="wrap">
+  useEffect(()=>{load()},[session]);
+
+  useEffect(()=>{
+    if(!session)return;
+    supabase.from('user_roles')
+      .select('role')
+      .eq('user_id',session.user.id)
+      .single()
+      .then(({data,error})=>{
+        if(error)setError(error.message);
+        else setRole(data.role);
+      });
+  },[session]);
+
+  async function login(e){
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    const fd=new FormData(e.currentTarget);
+    const {error}=await supabase.auth.signInWithPassword({
+      email:fd.get('email'),
+      password:fd.get('password')
+    });
+    setBusy(false);
+    if(error)setError(error.message);
+  }
+
+  async function add(e){
+    e.preventDefault();
+    setBusy(true);
+    const {error}=await supabase.from('products').insert({...form,name:form.name.trim()});
+    setBusy(false);
+    if(error)setError(error.message);
+    else{
+      setForm({name:'',unit:'قطعة',min_qty:0});
+      load();
+    }
+  }
+
+  async function saveEdit(e){
+    e.preventDefault();
+    const {error}=await supabase.from('products')
+      .update({name:edit.name,unit:edit.unit,min_qty:Number(edit.min_qty)})
+      .eq('id',edit.id);
+    if(error)setError(error.message);
+    else{
+      setEdit(null);
+      load();
+    }
+  }
+
+  async function uploadPhoto(id,file){
+    if(!file)return;
+    const ext=file.name.split('.').pop().toLowerCase();
+    const path=`${id}/${crypto.randomUUID()}.${ext}`;
+    const {error:upErr}=await supabase.storage.from('product-photos').upload(path,file,{upsert:false});
+    if(upErr){
+      setError(upErr.message);
+      return;
+    }
+    const {error}=await supabase.from('products').update({image_url:path}).eq('id',id);
+    if(error)setError(error.message);
+    load();
+  }
+
+  async function doMove(e){
+    e.preventDefault();
+    setBusy(true);
+    const {error}=await supabase.rpc('record_stock_movement',{
+      p_product_id:move.product_id,
+      p_kind:move.kind,
+      p_quantity:Number(move.quantity),
+      p_note:move.note||''
+    });
+    setBusy(false);
+    if(error)setError(error.message);
+    else{
+      setMove({product_id:'',kind:'in',quantity:1,note:''});
+      load();
+    }
+  }
+
+  const filtered=useMemo(
+    ()=>items.filter(x=>x.name.toLowerCase().includes(search.toLowerCase())),
+    [items,search]
+  );
+
+  if(!supabase)return <main className="wrap">
     <header>
       <div>
         <h1>الراشدين للسياحة</h1>
         <p>نظام إدارة المخازن المركزي</p>
-        <p>
-          الصلاحية: {
-            role === 'admin'
-              ? 'مدير النظام'
-              : role === 'storekeeper'
-                ? 'أمين المخزن'
-                : 'مشاهدة فقط'
-          }
-        </p>
       </div>
-      <button className="light" onClick={() => supabase.auth.signOut()}>
-        تسجيل خروج
-      </button>
     </header>
- <section className="stats"><div className="card"><small>عدد الأصناف</small><b>{items.length}</b></div><div className="card"><small>إجمالي الرصيد</small><b>{items.reduce((s,x)=>s+Number(x.quantity),0)}</b></div><div className="card"><small>تحت الحد الأدنى</small><b>{items.filter(x=>Number(x.quantity)<=Number(x.min_qty)).length}</b></div></section>
- <nav>{[['items','الأصناف والجرد'],['movement','إضافة وصرف'],['history','سجل الحركات']].map(([k,v])=><button className={tab===k?'selected':''} onClick={()=>setTab(k)} key={k}>{v}</button>)}</nav>
- {error&&<p className="error">{error}</p>}
- {tab==='items'&&<><section className="card"><h2>إضافة صنف</h2><form className="grid" onSubmit={add}><label>اسم الصنف<input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label><label>الوحدة<select value={form.unit} onChange={e=>setForm({...form,unit:e.target.value})}>{['قطعة','شنطة','كرتونة','طقم','متر','أخرى'].map(x=><option>{x}</option>)}</select></label><label>الحد الأدنى<input type="number" min="0" value={form.min_qty} onChange={e=>setForm({...form,min_qty:e.target.value})}/></label><button disabled={busy}>إضافة الصنف</button></form></section><section className="card"><h2>الأصناف</h2><input placeholder="بحث باسم الصنف..." value={search} onChange={e=>setSearch(e.target.value)}/><div className="tablebox"><table><thead><tr><th>الصورة</th><th>الصنف</th><th>الوحدة</th><th>الرصيد</th><th>الحد الأدنى</th><th>تعديل</th></tr></thead><tbody>{filtered.map(x=><tr key={x.id}><td>{x.photo_display_url?<img className="thumb" src={x.photo_display_url}/>:<span className="placeholder">بدون صورة</span>}<input aria-label="رفع صورة الصنف" type="file" accept="image/*" onChange={e=>uploadPhoto(x.id,e.target.files?.[0])}/></td><td>{x.name}</td><td>{x.unit}</td><td>{x.quantity}</td><td>{x.min_qty}</td><td><button className="light" onClick={()=>setEdit({...x})}>تعديل</button></td></tr>)}</tbody></table></div></section></>}
- {tab==='movement'&&<section className="card"><h2>تسجيل حركة مخزنية</h2><form className="grid" onSubmit={doMove}><label>الصنف<select required value={move.product_id} onChange={e=>setMove({...move,product_id:e.target.value})}><option value="">اختاري صنفاً</option>{items.map(x=><option value={x.id}>{x.name} — الرصيد {x.quantity}</option>)}</select></label><label>نوع الحركة<select value={move.kind} onChange={e=>setMove({...move,kind:e.target.value})}><option value="in">وارد</option><option value="out">صرف</option><option value="adjust">تسوية إلى الرصيد الفعلي</option></select></label><label>الكمية<input type="number" min="0.01" step="any" required value={move.quantity} onChange={e=>setMove({...move,quantity:e.target.value})}/></label><label>ملاحظات<input value={move.note} onChange={e=>setMove({...move,note:e.target.value})}/></label><button disabled={busy}>حفظ الحركة</button></form></section>}
- {tab==='history'&&<section className="card"><h2>سجل الحركات</h2><div className="tablebox"><table><thead><tr><th>التاريخ</th><th>الصنف</th><th>الحركة</th><th>الكمية</th><th>ملاحظات</th></tr></thead><tbody>{moves.map(x=><tr key={x.id}><td>{new Date(x.created_at).toLocaleString('ar-EG')}</td><td>{x.products?.name}</td><td>{({in:'وارد',out:'صرف',adjust:'تسوية'})[x.kind]}</td><td>{x.quantity}</td><td>{x.note}</td></tr>)}</tbody></table></div></section>}
- {edit&&<div className="modal"><form className="card" onSubmit={saveEdit}><h2>تعديل الصنف</h2><label>الاسم<input value={edit.name} onChange={e=>setEdit({...edit,name:e.target.value})}/></label><label>الوحدة<input value={edit.unit} onChange={e=>setEdit({...edit,unit:e.target.value})}/></label><label>الحد الأدنى<input type="number" min="0" value={edit.min_qty} onChange={e=>setEdit({...edit,min_qty:e.target.value})}/></label><button>حفظ</button> <button type="button" className="light" onClick={()=>setEdit(null)}>إلغاء</button></form></div>}
- </main>
+    <section className="card">
+      <h2>يلزم إعداد الاتصال بقاعدة البيانات</h2>
+      <p>أنشئي مشروع Supabase، ثم ضعي رابط المشروع ومفتاح anon في ملف .env.local كما هو موضح في دليل التشغيل.</p>
+      <p>لا تضعي service_role key داخل هذا الموقع أو تشاركيه مع أي شخص.</p>
+    </section>
+  </main>;
+
+  if(!session)return <main className="login">
+    <header>
+      <h1>الراشدين للسياحة</h1>
+      <p>تسجيل دخول نظام المخازن</p>
+    </header>
+    <form className="card" onSubmit={login}>
+      <label>البريد الإلكتروني<input name="email" type="email" required/></label>
+      <label>كلمة المرور<input name="password" type="password" required/></label>
+      <button disabled={busy}>دخول</button>
+      {error&&<p className="error">{error}</p>}
+    </form>
+  </main>;
+
+  return (
+    <main className="wrap">
+      <header>
+        <div>
+          <h1>الراشدين للسياحة</h1>
+          <p>نظام إدارة المخازن المركزي</p>
+          <p>الصلاحية: {
+            role==='admin'?'مدير النظام':
+            role==='storekeeper'?'أمين المخزن':
+            role==='viewer'?'مشاهدة فقط':'جارٍ تحميل الصلاحية...'
+          }</p>
+        </div>
+        <button className="light" onClick={()=>supabase.auth.signOut()}>
+          تسجيل خروج
+        </button>
+      </header>
+
+      <section className="stats">
+        <div className="card"><small>عدد الأصناف</small><b>{items.length}</b></div>
+        <div className="card"><small>إجمالي الرصيد</small><b>{items.reduce((s,x)=>s+Number(x.quantity),0)}</b></div>
+        <div className="card"><small>تحت الحد الأدنى</small><b>{items.filter(x=>Number(x.quantity)<=Number(x.min_qty)).length}</b></div>
+      </section>
+
+      <nav>
+        {[
+          ['items','الأصناف والجرد'],
+          ['movement','إضافة وصرف'],
+          ['history','سجل الحركات']
+        ].map(([k,v])=><button className={tab===k?'selected':''} onClick={()=>setTab(k)} key={k}>{v}</button>)}
+      </nav>
+
+      {error&&<p className="error">{error}</p>}
+
+      {tab==='items'&&<>
+        <section className="card">
+          <h2>إضافة صنف</h2>
+          <form className="grid" onSubmit={add}>
+            <label>اسم الصنف<input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label>
+            <label>الوحدة<select value={form.unit} onChange={e=>setForm({...form,unit:e.target.value})}>{['قطعة','شنطة','كرتونة','طقم','متر','أخرى'].map(x=><option key={x}>{x}</option>)}</select></label>
+            <label>الحد الأدنى<input type="number" min="0" value={form.min_qty} onChange={e=>setForm({...form,min_qty:e.target.value})}/></label>
+            <button disabled={busy}>إضافة الصنف</button>
+          </form>
+        </section>
+
+        <section className="card">
+          <h2>الأصناف</h2>
+          <input placeholder="بحث باسم الصنف..." value={search} onChange={e=>setSearch(e.target.value)}/>
+          <div className="tablebox">
+            <table>
+              <thead><tr><th>الصورة</th><th>الصنف</th><th>الوحدة</th><th>الرصيد</th><th>الحد الأدنى</th><th>تعديل</th></tr></thead>
+              <tbody>
+                {filtered.map(x=><tr key={x.id}>
+                  <td>
+                    {x.photo_display_url?<img className="thumb" src={x.photo_display_url}/>:<span className="placeholder">بدون صورة</span>}
+                    <input aria-label="رفع صورة الصنف" type="file" accept="image/*" onChange={e=>uploadPhoto(x.id,e.target.files?.[0])}/>
+                  </td>
+                  <td>{x.name}</td><td>{x.unit}</td><td>{x.quantity}</td><td>{x.min_qty}</td>
+                  <td><button className="light" onClick={()=>setEdit({...x})}>تعديل</button></td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </>}
+
+      {tab==='movement'&&<section className="card">
+        <h2>تسجيل حركة مخزنية</h2>
+        <form className="grid" onSubmit={doMove}>
+          <label>الصنف<select required value={move.product_id} onChange={e=>setMove({...move,product_id:e.target.value})}><option value="">اختاري صنفاً</option>{items.map(x=><option key={x.id} value={x.id}>{x.name} — الرصيد {x.quantity}</option>)}</select></label>
+          <label>نوع الحركة<select value={move.kind} onChange={e=>setMove({...move,kind:e.target.value})}><option value="in">وارد</option><option value="out">صرف</option><option value="adjust">تسوية إلى الرصيد الفعلي</option></select></label>
+          <label>الكمية<input type="number" min="0.01" step="any" required value={move.quantity} onChange={e=>setMove({...move,quantity:e.target.value})}/></label>
+          <label>ملاحظات<input value={move.note} onChange={e=>setMove({...move,note:e.target.value})}/></label>
+          <button disabled={busy}>حفظ الحركة</button>
+        </form>
+      </section>}
+
+      {tab==='history'&&<section className="card">
+        <h2>سجل الحركات</h2>
+        <div className="tablebox">
+          <table>
+            <thead><tr><th>التاريخ</th><th>الصنف</th><th>الحركة</th><th>الكمية</th><th>ملاحظات</th></tr></thead>
+            <tbody>{moves.map(x=><tr key={x.id}>
+              <td>{new Date(x.created_at).toLocaleString('ar-EG')}</td>
+              <td>{x.products?.name}</td>
+              <td>{({in:'وارد',out:'صرف',adjust:'تسوية'})[x.kind]}</td>
+              <td>{x.quantity}</td><td>{x.note}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+      </section>}
+
+      {edit&&<div className="modal">
+        <form className="card" onSubmit={saveEdit}>
+          <h2>تعديل الصنف</h2>
+          <label>الاسم<input value={edit.name} onChange={e=>setEdit({...edit,name:e.target.value})}/></label>
+          <label>الوحدة<input value={edit.unit} onChange={e=>setEdit({...edit,unit:e.target.value})}/></label>
+          <label>الحد الأدنى<input type="number" min="0" value={edit.min_qty} onChange={e=>setEdit({...edit,min_qty:e.target.value})}/></label>
+          <button>حفظ</button>
+          <button type="button" className="light" onClick={()=>setEdit(null)}>إلغاء</button>
+        </form>
+      </div>}
+    </main>
+  );
 }
+
 createRoot(document.getElementById('root')).render(<App/>);
