@@ -23,7 +23,6 @@ function App(){
   const [employeeName,setEmployeeName]=useState('');
   const [nameBusy,setNameBusy]=useState(false);
 
-  // بيانات التقارير
   const today=new Date();
   const todayString=[
     today.getFullYear(),
@@ -208,7 +207,6 @@ function App(){
     }
   }
 
-  // تحميل تقرير الحركات حسب الفترة المختارة
   async function loadReport(e){
     e.preventDefault();
 
@@ -246,6 +244,78 @@ function App(){
 
     setReportMoves(data||[]);
     setReportLoaded(true);
+  }
+
+  // تجهيز وتنزيل ملفات CSV المتوافقة مع Excel
+  function exportCSV(filename,headers,rows){
+    const escapeCSV=value=>
+      `"${String(value??'').replace(/"/g,'""')}"`;
+
+    const csv='\uFEFF'+[
+      headers.map(escapeCSV).join(','),
+      ...rows.map(row=>row.map(escapeCSV).join(','))
+    ].join('\r\n');
+
+    const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
+    const fileURL=URL.createObjectURL(blob);
+    const link=document.createElement('a');
+
+    link.href=fileURL;
+    link.download=filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    URL.revokeObjectURL(fileURL);
+  }
+
+  // تصدير جميع الأصناف
+  function exportItems(){
+    exportCSV(
+      'تقرير-الأصناف.csv',
+      ['اسم الصنف','الوحدة','الرصيد الحالي','الحد الأدنى'],
+      items.map(x=>[
+        x.name,
+        x.unit,
+        x.quantity,
+        x.min_qty
+      ])
+    );
+  }
+
+  // تصدير الأصناف الناقصة
+  function exportLowStock(){
+    exportCSV(
+      'تقرير-النواقص.csv',
+      ['اسم الصنف','الوحدة','الرصيد الحالي','الحد الأدنى','العجز'],
+      lowStock.map(x=>[
+        x.name,
+        x.unit,
+        x.quantity,
+        x.min_qty,
+        Number(x.min_qty)-Number(x.quantity)
+      ])
+    );
+  }
+
+  // تصدير الحركات حسب الفترة المعروضة
+  function exportMovements(){
+    if(!reportLoaded){
+      setError('اعرض تقرير الحركات أولاً');
+      return;
+    }
+
+    exportCSV(
+      'تقرير-الحركات.csv',
+      ['التاريخ','الصنف','نوع الحركة','الكمية','ملاحظات'],
+      reportMoves.map(x=>[
+        new Date(x.created_at).toLocaleString('ar-EG'),
+        x.products?.name||'غير معروف',
+        ({in:'وارد',out:'صرف',adjust:'تسوية'})[x.kind]||x.kind,
+        x.quantity,
+        x.note||''
+      ])
+    );
   }
 
   const filtered=useMemo(
@@ -395,6 +465,18 @@ function App(){
 
       {tab==='reports'&&role==='admin'&&<section className="card">
         <h2>تقارير المخزون</h2>
+
+        <div className="grid">
+          <button type="button" onClick={exportItems}>
+            تنزيل تقرير الأصناف Excel
+          </button>
+          <button type="button" onClick={exportLowStock}>
+            تنزيل تقرير النواقص Excel
+          </button>
+          <button type="button" onClick={exportMovements} disabled={!reportLoaded}>
+            تنزيل تقرير الحركات Excel
+          </button>
+        </div>
 
         <section className="stats">
           <div className="card">
