@@ -23,6 +23,22 @@ function App(){
   const [employeeName,setEmployeeName]=useState('');
   const [nameBusy,setNameBusy]=useState(false);
 
+  // بيانات التقارير
+  const today=new Date();
+  const todayString=[
+    today.getFullYear(),
+    String(today.getMonth()+1).padStart(2,'0'),
+    String(today.getDate()).padStart(2,'0')
+  ].join('-');
+
+  const [dateFrom,setDateFrom]=useState(
+    `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-01`
+  );
+  const [dateTo,setDateTo]=useState(todayString);
+  const [reportMoves,setReportMoves]=useState([]);
+  const [reportBusy,setReportBusy]=useState(false);
+  const [reportLoaded,setReportLoaded]=useState(false);
+
   useEffect(()=>{
     if(!supabase)return;
     supabase.auth.getSession().then(({data})=>setSession(data.session));
@@ -192,10 +208,62 @@ function App(){
     }
   }
 
+  // تحميل تقرير الحركات حسب الفترة المختارة
+  async function loadReport(e){
+    e.preventDefault();
+
+    if(!dateFrom||!dateTo){
+      setError('اختار تاريخ البداية والنهاية');
+      return;
+    }
+
+    if(dateFrom>dateTo){
+      setError('تاريخ البداية يجب أن يكون قبل تاريخ النهاية');
+      return;
+    }
+
+    setReportBusy(true);
+    setError('');
+    setReportLoaded(false);
+
+    const start=new Date(`${dateFrom}T00:00:00`);
+    const end=new Date(`${dateTo}T00:00:00`);
+    end.setDate(end.getDate()+1);
+
+    const {data,error}=await supabase
+      .from('stock_movements')
+      .select('*,products(name)')
+      .gte('created_at',start.toISOString())
+      .lt('created_at',end.toISOString())
+      .order('created_at',{ascending:false});
+
+    setReportBusy(false);
+
+    if(error){
+      setError(error.message);
+      return;
+    }
+
+    setReportMoves(data||[]);
+    setReportLoaded(true);
+  }
+
   const filtered=useMemo(
     ()=>items.filter(x=>x.name.toLowerCase().includes(search.toLowerCase())),
     [items,search]
   );
+
+  const lowStock=items.filter(
+    x=>Number(x.quantity)<Number(x.min_qty)
+  );
+
+  const totalIn=reportMoves
+    .filter(x=>x.kind==='in')
+    .reduce((s,x)=>s+Number(x.quantity),0);
+
+  const totalOut=reportMoves
+    .filter(x=>x.kind==='out')
+    .reduce((s,x)=>s+Number(x.quantity),0);
 
   if(!supabase)return <main className="wrap">
     <header>
@@ -252,14 +320,15 @@ function App(){
       <section className="stats">
         <div className="card"><small>عدد الأصناف</small><b>{items.length}</b></div>
         <div className="card"><small>إجمالي الرصيد</small><b>{items.reduce((s,x)=>s+Number(x.quantity),0)}</b></div>
-        <div className="card"><small>تحت الحد الأدنى</small><b>{items.filter(x=>Number(x.quantity)<=Number(x.min_qty)).length}</b></div>
+        <div className="card"><small>تحت الحد الأدنى</small><b>{lowStock.length}</b></div>
       </section>
 
       <nav>
         {[
           ['items','الأصناف والجرد'],
-       ...(role!=='viewer'?[['movement','إضافة وصرف']]:[]),
-          ['history','سجل الحركات']
+          ...(role!=='viewer'?[['movement','إضافة وصرف']]:[]),
+          ['history','سجل الحركات'],
+          ...(role==='admin'?[['reports','تقارير المخزون']]:[])
         ].map(([k,v])=><button className={tab===k?'selected':''} onClick={()=>setTab(k)} key={k}>{v}</button>)}
       </nav>
 
@@ -272,7 +341,7 @@ function App(){
             <label>اسم الصنف<input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label>
             <label>الوحدة<select value={form.unit} onChange={e=>setForm({...form,unit:e.target.value})}>{['قطعة','شنطة','كرتونة','طقم','متر','أخرى'].map(x=><option key={x}>{x}</option>)}</select></label>
             <label>الحد الأدنى<input type="number" min="0" value={form.min_qty} onChange={e=>setForm({...form,min_qty:e.target.value})}/></label>
-             {role==='admin'&&<label>الرصيد الابتدائي<input type="number" min="0" step="any" value={form.quantity} onChange={e=>setForm({...form,quantity:e.target.value})}/></label>}
+            {role==='admin'&&<label>الرصيد الابتدائي<input type="number" min="0" step="any" value={form.quantity} onChange={e=>setForm({...form,quantity:e.target.value})}/></label>}
             <button disabled={busy}>إضافة الصنف</button>
           </form>
        </section>}
@@ -290,7 +359,7 @@ function App(){
                     {role!=='viewer'&&<input aria-label="رفع صورة الصنف" type="file" accept="image/*" onChange={e=>uploadPhoto(x.id,e.target.files?.[0])}/>}
                   </td>
                   <td>{x.name}</td><td>{x.unit}</td><td>{x.quantity}</td><td>{x.min_qty}</td>
-                <td>{role!=='viewer'&&<button className="light" onClick={()=>setEdit({...x})}>تعديل</button>}</td>
+                  <td>{role!=='viewer'&&<button className="light" onClick={()=>setEdit({...x})}>تعديل</button>}</td>
                 </tr>)}
               </tbody>
             </table>
@@ -298,7 +367,7 @@ function App(){
         </section>
       </>}
 
-    {tab==='movement'&&role!=='viewer'&&<section className="card">
+      {tab==='movement'&&role!=='viewer'&&<section className="card">
         <h2>تسجيل حركة مخزنية</h2>
         <form className="grid" onSubmit={doMove}>
           <label>الصنف<select required value={move.product_id} onChange={e=>setMove({...move,product_id:e.target.value})}><option value="">اختاري صنفاً</option>{items.map(x=><option key={x.id} value={x.id}>{x.name} — الرصيد {x.quantity}</option>)}</select></label>
@@ -324,13 +393,114 @@ function App(){
         </div>
       </section>}
 
+      {tab==='reports'&&role==='admin'&&<section className="card">
+        <h2>تقارير المخزون</h2>
+
+        <section className="stats">
+          <div className="card">
+            <small>إجمالي الأصناف</small>
+            <b>{items.length}</b>
+          </div>
+          <div className="card">
+            <small>الأصناف الناقصة</small>
+            <b>{lowStock.length}</b>
+          </div>
+          <div className="card">
+            <small>إجمالي الوارد خلال الفترة</small>
+            <b>{reportLoaded?totalIn:'-'}</b>
+          </div>
+          <div className="card">
+            <small>إجمالي الصرف خلال الفترة</small>
+            <b>{reportLoaded?totalOut:'-'}</b>
+          </div>
+        </section>
+
+        <h3>الأصناف الناقصة عن الحد الأدنى</h3>
+        <div className="tablebox">
+          <table>
+            <thead>
+              <tr>
+                <th>الصنف</th>
+                <th>الوحدة</th>
+                <th>الرصيد الحالي</th>
+                <th>الحد الأدنى</th>
+                <th>العجز</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lowStock.length===0?
+                <tr><td colSpan="5">لا توجد أصناف ناقصة</td></tr>:
+                lowStock.map(x=><tr key={x.id}>
+                  <td>{x.name}</td>
+                  <td>{x.unit}</td>
+                  <td>{x.quantity}</td>
+                  <td>{x.min_qty}</td>
+                  <td>{Number(x.min_qty)-Number(x.quantity)}</td>
+                </tr>)
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <h3>تقرير الحركات خلال فترة</h3>
+        <form className="grid" onSubmit={loadReport}>
+          <label>
+            من تاريخ
+            <input type="date" required value={dateFrom} onChange={e=>setDateFrom(e.target.value)}/>
+          </label>
+          <label>
+            إلى تاريخ
+            <input type="date" required value={dateTo} onChange={e=>setDateTo(e.target.value)}/>
+          </label>
+          <button disabled={reportBusy}>
+            {reportBusy?'جارٍ استخراج التقرير...':'عرض التقرير'}
+          </button>
+        </form>
+
+        {reportLoaded&&<>
+          <p>
+            عدد الحركات: <b>{reportMoves.length}</b>
+            {' | '}
+            الوارد: <b>{totalIn}</b>
+            {' | '}
+            الصرف: <b>{totalOut}</b>
+          </p>
+
+          <div className="tablebox">
+            <table>
+              <thead>
+                <tr>
+                  <th>التاريخ</th>
+                  <th>الصنف</th>
+                  <th>نوع الحركة</th>
+                  <th>الكمية</th>
+                  <th>ملاحظات</th>
+                </tr>
+              </thead>
+              <tbody>
+                {reportMoves.length===0?
+                  <tr><td colSpan="5">لا توجد حركات خلال الفترة المحددة</td></tr>:
+                  reportMoves.map(x=><tr key={x.id}>
+                    <td>{new Date(x.created_at).toLocaleString('ar-EG')}</td>
+                    <td>{x.products?.name||'غير معروف'}</td>
+                    <td>{({in:'وارد',out:'صرف',adjust:'تسوية'})[x.kind]||x.kind}</td>
+                    <td>{x.quantity}</td>
+                    <td>{x.note||'-'}</td>
+                  </tr>)
+                }
+              </tbody>
+            </table>
+          </div>
+        </>}
+      </section>}
+
       {edit&&<div className="modal">
         <form className="card" onSubmit={saveEdit}>
           <h2>تعديل الصنف</h2>
           <label>الاسم<input value={edit.name} onChange={e=>setEdit({...edit,name:e.target.value})}/></label>
           <label>الوحدة<input value={edit.unit} onChange={e=>setEdit({...edit,unit:e.target.value})}/></label>
           <label>الحد الأدنى<input type="number" min="0" value={edit.min_qty} onChange={e=>setEdit({...edit,min_qty:e.target.value})}/></label>
-           {role==='admin'&&<label>الرصيد الحالي<input type="number" min="0" step="any" value={edit.quantity??0} onChange={e=>setEdit({...edit,quantity:e.target.value})}/></label>}
+          {role==='admin'&&<label>الرصيد الحالي<input type="number" min="0" step="any" value={edit.quantity??0} onChange={e=>setEdit({...edit,quantity:e.target.value})}/></label>}
           <button disabled={busy}>حفظ</button>
           <button type="button" className="light" onClick={()=>setEdit(null)}>إلغاء</button>
         </form>
