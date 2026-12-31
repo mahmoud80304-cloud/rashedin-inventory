@@ -1,4 +1,3 @@
-
 import React,{useEffect,useMemo,useState} from 'react';
 import{createRoot}from'react-dom/client';
 import{createClient}from'@supabase/supabase-js';
@@ -174,6 +173,58 @@ function App(){
     setBusy(false);
     setEdit(null);
     load();
+  }
+
+
+  // حذف الصنف: المدير فقط، مع حماية سجل الحركات
+  async function deleteProduct(id,name){
+    if(role!=='admin'){
+      setError('الحذف مسموح للمدير فقط');
+      return;
+    }
+
+    const confirmed=window.confirm(
+      `هل أنت متأكد من حذف الصنف "${name}"؟ لا يمكن التراجع عن الحذف.`
+    );
+
+    if(!confirmed)return;
+
+    setBusy(true);
+    setError('');
+
+    const {data:movements,error:checkError}=await supabase
+      .from('stock_movements')
+      .select('id')
+      .eq('product_id',id)
+      .limit(1);
+
+    if(checkError){
+      setBusy(false);
+      setError(checkError.message);
+      return;
+    }
+
+    if(movements&&movements.length>0){
+      setBusy(false);
+      setError('لا يمكن حذف هذا الصنف لأنه مرتبط بحركات مخزنية سابقة. حافظنا على سجل الحركات.');
+      return;
+    }
+
+    const {error}=await supabase
+      .from('products')
+      .delete()
+      .eq('id',id);
+
+    setBusy(false);
+
+    if(error){
+      setError(error.message);
+      return;
+    }
+
+    setEdit(null);
+    await load();
+    alert('تم حذف الصنف بنجاح');
   }
 
   async function uploadPhoto(id,file){
@@ -421,7 +472,7 @@ function App(){
           <input placeholder="بحث باسم الصنف..." value={search} onChange={e=>setSearch(e.target.value)}/>
           <div className="tablebox">
             <table>
-              <thead><tr><th>الصورة</th><th>الصنف</th><th>الوحدة</th><th>الرصيد</th><th>الحد الأدنى</th><th>تعديل</th></tr></thead>
+              <thead><tr><th>الصورة</th><th>الصنف</th><th>الوحدة</th><th>الرصيد</th><th>الحد الأدنى</th><th>إجراءات</th></tr></thead>
               <tbody>
                 {filtered.map(x=><tr key={x.id}>
                   <td>
@@ -429,7 +480,23 @@ function App(){
                     {role!=='viewer'&&<input aria-label="رفع صورة الصنف" type="file" accept="image/*" onChange={e=>uploadPhoto(x.id,e.target.files?.[0])}/>}
                   </td>
                   <td>{x.name}</td><td>{x.unit}</td><td>{x.quantity}</td><td>{x.min_qty}</td>
-                  <td>{role!=='viewer'&&<button className="light" onClick={()=>setEdit({...x})}>تعديل</button>}</td>
+                  <td>
+                    {role!=='viewer'&&<>
+                      <button type="button" className="light" onClick={()=>setEdit({...x})}>
+                        تعديل
+                      </button>
+                      {role==='admin'&&
+                        <button
+                          type="button"
+                          onClick={()=>deleteProduct(x.id,x.name)}
+                          disabled={busy}
+                          style={{background:'#dc2626',color:'#fff',marginRight:'5px'}}
+                        >
+                          حذف
+                        </button>
+                      }
+                    </>}
+                  </td>
                 </tr>)}
               </tbody>
             </table>
