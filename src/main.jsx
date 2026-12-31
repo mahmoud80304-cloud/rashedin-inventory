@@ -483,7 +483,7 @@ function App(){
           <h2>إضافة صنف</h2>
           <form className="grid" onSubmit={add}>
             <label>اسم الصنف<input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label>
-            <label>التصنيف<select value={form.category} onChange={e=>setForm({...form,category:e.target.value})}><option value="غير مصنف">غير مصنف</option><option value="رجالي">رجالي</option><option value="حريمي">حريمي</option></select></label>
+            <label>التصنيف<select value={form.category} onChange={e=>setForm({...form,category:e.target.value})}><option value="غير مصنف">غير مصنف</option><option value="رجالي">رجالي</option><option value="حريمي">حريمي</option><option value="علقات ومطبوعات">علقات ومطبوعات</option></select></label>
             <label>الوحدة<select value={form.unit} onChange={e=>setForm({...form,unit:e.target.value})}>{['قطعة','شنطة','كرتونة','طقم','متر','أخرى'].map(x=><option key={x}>{x}</option>)}</select></label>
             <label>الحد الأدنى<input type="number" min="0" value={form.min_qty} onChange={e=>setForm({...form,min_qty:e.target.value})}/></label>
             {role==='admin'&&<label>الرصيد الابتدائي<input type="number" min="0" step="any" value={form.quantity} onChange={e=>setForm({...form,quantity:e.target.value})}/></label>}
@@ -496,7 +496,7 @@ function App(){
           <input placeholder="بحث باسم الصنف..." value={search} onChange={e=>setSearch(e.target.value)}/>
           <label>عرض التصنيف
             <select value={categoryFilter} onChange={e=>setCategoryFilter(e.target.value)}>
-              <option value="الكل">كل الأصناف</option><option value="رجالي">رجالي فقط</option><option value="حريمي">حريمي فقط</option><option value="غير مصنف">غير مصنف</option>
+              <option value="الكل">كل الأصناف</option><option value="رجالي">رجالي فقط</option><option value="حريمي">حريمي فقط</option><option value="علقات ومطبوعات">علقات ومطبوعات فقط</option><option value="غير مصنف">غير مصنف</option>
             </select>
           </label>
           <div className="tablebox">
@@ -696,7 +696,7 @@ function App(){
         <form className="card" onSubmit={saveEdit}>
           <h2>تعديل الصنف</h2>
           <label>الاسم<input required value={edit.name} onChange={e=>setEdit({...edit,name:e.target.value})}/></label>
-          <label>التصنيف<select value={edit.category||'غير مصنف'} onChange={e=>setEdit({...edit,category:e.target.value})}><option value="غير مصنف">غير مصنف</option><option value="رجالي">رجالي</option><option value="حريمي">حريمي</option></select></label>
+          <label>التصنيف<select value={edit.category||'غير مصنف'} onChange={e=>setEdit({...edit,category:e.target.value})}><option value="غير مصنف">غير مصنف</option><option value="رجالي">رجالي</option><option value="حريمي">حريمي</option><option value="علقات ومطبوعات">علقات ومطبوعات</option></select></label>
           <label>الوحدة<input value={edit.unit} onChange={e=>setEdit({...edit,unit:e.target.value})}/></label>
           <label>الحد الأدنى<input type="number" min="0" value={edit.min_qty} onChange={e=>setEdit({...edit,min_qty:e.target.value})}/></label>
           {role==='admin'&&<label>الرصيد الحالي<input type="number" min="0" step="any" value={edit.quantity??0} onChange={e=>setEdit({...edit,quantity:e.target.value})}/></label>}
