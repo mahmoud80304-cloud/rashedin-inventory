@@ -21,6 +21,9 @@ function App(){
   const [edit,setEdit]=useState(null);
   const [employeeName,setEmployeeName]=useState('');
   const [nameBusy,setNameBusy]=useState(false);
+  const [openingValues,setOpeningValues]=useState({});
+  const [openingSaving,setOpeningSaving]=useState('');
+  const [clearBusy,setClearBusy]=useState(false);
 
   const today=new Date();
   const todayString=[
@@ -58,6 +61,11 @@ function App(){
         return {...item,photo_display_url:data?.signedUrl||''};
       }));
       setItems(hydrated);
+      setOpeningValues(prev=>{
+        const next={...prev};
+        hydrated.forEach(item=>{if(next[item.id]===undefined)next[item.id]=String(item.quantity??0)});
+        return next;
+      });
     }
     if(m.error)setError(m.error.message);
     else {
@@ -176,37 +184,67 @@ function App(){
   }
 
 
-  // حذف الصنف نهائياً مع حركاته القديمة: المدير فقط
+  // حذف الصنف نهائياً مع حركاته: المدير فقط
   async function deleteProduct(id,name){
     if(role!=='admin'){
       setError('الحذف مسموح للمدير فقط');
       return;
     }
-
     const confirmed=window.confirm(
-      `تنبيه نهائي: هل أنت متأكد من حذف الصنف "${name}" وكل حركاته المخزنية القديمة؟ لا يمكن التراجع عن الحذف.`
+      `هل أنت متأكد من حذف الصنف "${name}" وكل حركاته المخزنية؟ لا يمكن التراجع عن الحذف.`
     );
     if(!confirmed)return;
-
     setBusy(true);
     setError('');
-
-    const {error}=await supabase.rpc('delete_product_completely',{
-      p_product_id:id
-    });
-
+    const {error}=await supabase.rpc('delete_product_completely',{p_product_id:id});
     setBusy(false);
+    if(error){setError(error.message);return;}
+    setEdit(null);
+    await load();
+    alert('تم حذف الصنف وكل حركاته بنجاح');
+  }
 
-    if(error){
-      setError(error.message);
+  // اعتماد الرصيد الفعلي لصنف واحد كتسوية جرد افتتاحي
+  async function saveOpeningCount(item){
+    if(role!=='admin')return;
+    const raw=openingValues[item.id];
+    const actual=Number(raw);
+    if(raw===''||!Number.isFinite(actual)||actual<0){
+      setError('اكتب كمية صحيحة لا تقل عن صفر للصنف '+item.name);
       return;
     }
+    const current=Number(item.quantity||0);
+    if(actual===current){
+      alert('الكمية مطابقة للرصيد الحالي، لا توجد تسوية مطلوبة.');
+      return;
+    }
+    setOpeningSaving(item.id);
+    setError('');
+    const {error}=await supabase.rpc('record_stock_movement',{
+      p_product_id:item.id,
+      p_kind:'adjust',
+      p_quantity:actual,
+      p_note:`جرد افتتاحي: اعتماد الرصيد الفعلي ${actual} بدلاً من ${current}`
+    });
+    setOpeningSaving('');
+    if(error){setError(error.message);return;}
+    await load();
+    alert('تم اعتماد الرصيد الفعلي للصنف: '+item.name);
+  }
 
-    setEdit(null);
+  async function clearTestMovements(){
+    if(role!=='admin')return;
+    const confirmed=window.confirm('تحذير: سيتم حذف جميع سجلات الحركات الحالية نهائياً، مع بقاء أرصدة الأصناف كما هي. لا يمكن التراجع. هل راجعت الأرصدة واعتمدت الجرد الافتتاحي لكل الأصناف؟');
+    if(!confirmed)return;
+    setClearBusy(true);
+    setError('');
+    const {error}=await supabase.rpc('clear_test_stock_movements');
+    setClearBusy(false);
+    if(error){setError(error.message);return;}
+    await load();
     setReportMoves([]);
     setReportLoaded(false);
-    await load();
-    alert('تم حذف الصنف وجميع حركاته القديمة نهائياً');
+    alert('تم مسح سجل الحركات القديم. الأرصدة الحالية لم تتغير.');
   }
 
   async function uploadPhoto(id,file){
@@ -431,7 +469,7 @@ function App(){
           ['items','الأصناف والجرد'],
           ...(role!=='viewer'?[['movement','إضافة وصرف']]:[]),
           ['history','سجل الحركات'],
-          ...(role==='admin'?[['reports','تقارير المخزون']]:[])
+          ...(role==='admin'?[['opening','الجرد الافتتاحي'],['reports','تقارير المخزون']]:[])
         ].map(([k,v])=><button className={tab===k?'selected':''} onClick={()=>setTab(k)} key={k}>{v}</button>)}
       </nav>
 
@@ -495,6 +533,26 @@ function App(){
           <label>ملاحظات<input value={move.note} onChange={e=>setMove({...move,note:e.target.value})}/></label>
           <button disabled={busy}>حفظ الحركة</button>
         </form>
+      </section>}
+
+      {tab==='opening'&&role==='admin'&&<section className="card">
+        <h2>الجرد الافتتاحي</h2>
+        <p>عدّ الكمية الموجودة فعلياً في المخزن لكل صنف، واكتبها هنا ثم اضغط اعتماد. سيتم تحديث رصيد الصنف وتسجيل تسوية جرد افتتاحي.</p>
+        <p><strong>مهم:</strong> لا تضغط مسح سجل الحركات إلا بعد مراجعة واعتماد الكميات الفعلية لكل الأصناف.</p>
+        <div className="tablebox">
+          <table>
+            <thead><tr><th>الصنف</th><th>الوحدة</th><th>الرصيد الحالي بالنظام</th><th>الكمية الفعلية بعد العد</th><th>اعتماد</th></tr></thead>
+            <tbody>{items.map(item=><tr key={item.id}>
+              <td>{item.name}</td><td>{item.unit}</td><td>{item.quantity}</td>
+              <td><input aria-label={'الكمية الفعلية '+item.name} type="number" min="0" step="any" value={openingValues[item.id]??''} onChange={e=>setOpeningValues({...openingValues,[item.id]:e.target.value})}/></td>
+              <td><button type="button" disabled={openingSaving===item.id||busy} onClick={()=>saveOpeningCount(item)}>{openingSaving===item.id?'جارٍ الاعتماد...':'اعتماد الكمية'}</button></td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+        <hr/>
+        <h3>تنظيف سجل الاختبارات</h3>
+        <p>بعد الانتهاء من الجرد الافتتاحي لكل الأصناف، يمكنك حذف سجلات الحركات القديمة. هذا الإجراء لا يغيّر أرصدة الأصناف.</p>
+        <button type="button" disabled={clearBusy||busy||items.length===0} onClick={clearTestMovements} style={{background:'#dc2626',color:'#fff'}}>{clearBusy?'جارٍ مسح السجل...':'مسح جميع حركات الاختبار القديمة'}</button>
       </section>}
 
       {tab==='history'&&<section className="card">
