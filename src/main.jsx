@@ -176,7 +176,7 @@ function App(){
   }
 
 
-  // حذف الصنف: المدير فقط، مع حماية سجل الحركات
+  // حذف الصنف نهائياً مع حركاته القديمة: المدير فقط
   async function deleteProduct(id,name){
     if(role!=='admin'){
       setError('الحذف مسموح للمدير فقط');
@@ -184,36 +184,16 @@ function App(){
     }
 
     const confirmed=window.confirm(
-      `هل أنت متأكد من حذف الصنف "${name}"؟ لا يمكن التراجع عن الحذف.`
+      `تنبيه نهائي: هل أنت متأكد من حذف الصنف "${name}" وكل حركاته المخزنية القديمة؟ لا يمكن التراجع عن الحذف.`
     );
-
     if(!confirmed)return;
 
     setBusy(true);
     setError('');
 
-    const {data:movements,error:checkError}=await supabase
-      .from('stock_movements')
-      .select('id')
-      .eq('product_id',id)
-      .limit(1);
-
-    if(checkError){
-      setBusy(false);
-      setError(checkError.message);
-      return;
-    }
-
-    if(movements&&movements.length>0){
-      setBusy(false);
-      setError('لا يمكن حذف هذا الصنف لأنه مرتبط بحركات مخزنية سابقة. حافظنا على سجل الحركات.');
-      return;
-    }
-
-    const {error}=await supabase
-      .from('products')
-      .delete()
-      .eq('id',id);
+    const {error}=await supabase.rpc('delete_product_completely',{
+      p_product_id:id
+    });
 
     setBusy(false);
 
@@ -223,8 +203,10 @@ function App(){
     }
 
     setEdit(null);
+    setReportMoves([]);
+    setReportLoaded(false);
     await load();
-    alert('تم حذف الصنف بنجاح');
+    alert('تم حذف الصنف وجميع حركاته القديمة نهائياً');
   }
 
   async function uploadPhoto(id,file){
