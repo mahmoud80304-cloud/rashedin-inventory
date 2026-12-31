@@ -1,5 +1,5 @@
 
-import React,{useEffect,useMemo,useState} from 'react';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
 import{createRoot}from'react-dom/client';
 import{createClient}from'@supabase/supabase-js';
 import'./style.css';
@@ -30,6 +30,12 @@ function App(){
 
   const [auditLogs,setAuditLogs]=useState([]);
   const [auditBusy,setAuditBusy]=useState(false);
+
+  // نافذة إدخال اسم الموظف داخل النظام
+  const [namePromptOpen,setNamePromptOpen]=useState(false);
+  const [namePromptValue,setNamePromptValue]=useState('');
+  const [namePromptBusy,setNamePromptBusy]=useState(false);
+  const nameResolver=useRef(null);
 
   const today=new Date();
   const todayString=[
@@ -125,27 +131,45 @@ function App(){
       });
   },[session]);
 
-  // طلب اسم الموظف وحفظه قبل تنفيذ أي عملية
+  // فتح نافذة طلب الاسم قبل تنفيذ العملية
   async function requireEmployeeName(){
     if(!session){
       setError('يجب تسجيل الدخول أولاً');
       return false;
     }
 
-    const entered=window.prompt(
-      'اكتب اسم الموظف قبل تنفيذ العملية:',
-      employeeName||''
-    );
+    if(nameResolver.current)return false;
 
-    if(entered===null)return false;
+    setError('');
+    setNamePromptValue(employeeName||'');
+    setNamePromptOpen(true);
 
-    const cleanName=entered.trim();
+    return await new Promise(resolve=>{
+      nameResolver.current=resolve;
+    });
+  }
+
+  // إغلاق النافذة وإرجاع نتيجة العملية المنتظرة
+  function finishNamePrompt(result){
+    const resolve=nameResolver.current;
+    nameResolver.current=null;
+    setNamePromptOpen(false);
+    setNamePromptBusy(false);
+    if(resolve)resolve(result);
+  }
+
+  // حفظ الاسم ثم السماح بتنفيذ العملية
+  async function confirmEmployeeName(e){
+    e.preventDefault();
+
+    const cleanName=namePromptValue.trim();
 
     if(!cleanName){
       setError('كتابة اسم الموظف مطلوبة لتنفيذ العملية');
-      return false;
+      return;
     }
 
+    setNamePromptBusy(true);
     setError('');
 
     const {error}=await supabase.from('employee_profiles').upsert({
@@ -154,12 +178,18 @@ function App(){
     });
 
     if(error){
+      setNamePromptBusy(false);
       setError('تعذر حفظ اسم الموظف: '+error.message);
-      return false;
+      return;
     }
 
     setEmployeeName(cleanName);
-    return true;
+    finishNamePrompt(true);
+  }
+
+  function cancelNamePrompt(){
+    if(namePromptBusy)return;
+    finishNamePrompt(false);
   }
 
   // تحميل سجل المراقبة للمدير فقط
@@ -282,7 +312,12 @@ function App(){
     }
 
     setItems(prev=>prev.map(x=>x.id===item.id?{...x,category:newCategory}:x));
+    await loadAuditIfVisible();
     alert('تم تعديل التصنيف وتسجيل العملية');
+  }
+
+  async function loadAuditIfVisible(){
+    if(role==='admin'&&tab==='audit')await loadAudit();
   }
 
   async function saveEdit(e){
@@ -329,6 +364,7 @@ function App(){
     setBusy(false);
     setEdit(null);
     await load();
+    await loadAuditIfVisible();
     alert('تم تعديل الصنف وتسجيل العملية');
   }
 
@@ -363,6 +399,7 @@ function App(){
 
     setEdit(null);
     await load();
+    await loadAuditIfVisible();
     alert('تم حذف الصنف وكل حركاته وتسجيل العملية');
   }
 
@@ -405,6 +442,7 @@ function App(){
     }
 
     await load();
+    await loadAuditIfVisible();
     alert('تم اعتماد الرصيد الفعلي للصنف: '+item.name);
   }
 
@@ -461,7 +499,10 @@ function App(){
       .eq('id',id);
 
     if(error)setError(error.message);
-    else alert('تم تغيير الصورة وتسجيل العملية');
+    else{
+      await loadAuditIfVisible();
+      alert('تم تغيير الصورة وتسجيل العملية');
+    }
 
     await load();
   }
@@ -487,6 +528,7 @@ function App(){
     else{
       setMove({product_id:'',kind:'in',quantity:1,note:''});
       await load();
+      await loadAuditIfVisible();
       alert('تم حفظ الحركة وتسجيل اسم الموظف');
     }
   }
@@ -1109,6 +1151,81 @@ function App(){
           <button type="button" className="light" onClick={()=>setEdit(null)}>إلغاء</button>
         </form>
       </div>}
+
+      {/* نافذة اسم الموظف التي تظهر قبل تنفيذ العمليات */}
+      {namePromptOpen&&
+        <div
+          style={{
+            position:'fixed',
+            inset:0,
+            zIndex:9999,
+            background:'rgba(0,0,0,0.65)',
+            display:'flex',
+            alignItems:'center',
+            justifyContent:'center',
+            padding:'16px'
+          }}
+        >
+          <form
+            onSubmit={confirmEmployeeName}
+            style={{
+              background:'#fff',
+              color:'#222',
+              width:'100%',
+              maxWidth:'420px',
+              padding:'24px',
+              borderRadius:'12px',
+              boxShadow:'0 10px 35px rgba(0,0,0,0.3)',
+              direction:'rtl'
+            }}
+          >
+            <h2 style={{marginTop:0}}>تأكيد اسم الموظف</h2>
+            <p>اكتب اسم الموظف قبل تنفيذ العملية. سيتم تسجيل الاسم في سجل المراقبة.</p>
+
+            <label style={{display:'block',marginBottom:'16px'}}>
+              اسم الموظف
+              <input
+                autoFocus
+                required
+                value={namePromptValue}
+                onChange={e=>setNamePromptValue(e.target.value)}
+                placeholder="اكتب اسم الموظف"
+                disabled={namePromptBusy}
+                style={{
+                  display:'block',
+                  width:'100%',
+                  boxSizing:'border-box',
+                  marginTop:'8px',
+                  padding:'12px',
+                  fontSize:'16px'
+                }}
+              />
+            </label>
+
+            {error&&<p style={{color:'#dc2626'}}>{error}</p>}
+
+            <div style={{display:'flex',gap:'10px'}}>
+              <button
+                type="submit"
+                disabled={namePromptBusy}
+                style={{flex:1}}
+              >
+                {namePromptBusy?'جارٍ حفظ الاسم...':'تأكيد ومتابعة'}
+              </button>
+
+              <button
+                type="button"
+                className="light"
+                onClick={cancelNamePrompt}
+                disabled={namePromptBusy}
+                style={{flex:1}}
+              >
+                إلغاء
+              </button>
+            </div>
+          </form>
+        </div>
+      }
     </main>
   );
 }
