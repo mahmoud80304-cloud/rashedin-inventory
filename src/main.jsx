@@ -25,6 +25,7 @@ function App(){
   const [openingValues,setOpeningValues]=useState({});
   const [openingSaving,setOpeningSaving]=useState('');
   const [clearBusy,setClearBusy]=useState(false);
+  const [categorySavingId,setCategorySavingId]=useState(null);
 
   const today=new Date();
   const todayString=[
@@ -150,6 +151,21 @@ function App(){
       setForm({name:'',category:'غير مصنف',unit:'قطعة',min_qty:0,quantity:0});
       load();
     }
+  }
+
+  async function updateCategory(item,newCategory){
+    if(role==='viewer'||item.category===newCategory)return;
+    setCategorySavingId(item.id);
+    setError('');
+    const {error}=await supabase.from('products')
+      .update({category:newCategory})
+      .eq('id',item.id);
+    setCategorySavingId(null);
+    if(error){
+      setError(error.message);
+      return;
+    }
+    setItems(prev=>prev.map(x=>x.id===item.id?{...x,category:newCategory}:x));
   }
 
   async function saveEdit(e){
@@ -508,7 +524,25 @@ function App(){
                     {x.photo_display_url?<img className="thumb" src={x.photo_display_url}/>:<span className="placeholder">بدون صورة</span>}
                     {role!=='viewer'&&<input aria-label="رفع صورة الصنف" type="file" accept="image/*" onChange={e=>uploadPhoto(x.id,e.target.files?.[0])}/>}
                   </td>
-                  <td>{x.name}</td><td>{x.category||'غير مصنف'}</td><td>{x.unit}</td><td>{x.quantity}</td><td>{x.min_qty}</td>
+                  <td>{x.name}</td>
+                  <td>
+                    {role!=='viewer'?
+                      <select
+                        aria-label={'تصنيف '+x.name}
+                        value={x.category||'غير مصنف'}
+                        disabled={categorySavingId===x.id}
+                        onChange={e=>updateCategory(x,e.target.value)}
+                      >
+                        <option value="غير مصنف">غير مصنف</option>
+                        <option value="رجالي">رجالي</option>
+                        <option value="حريمي">حريمي</option>
+                        <option value="علقات ومطبوعات">علقات ومطبوعات</option>
+                        <option value="شنط">شنط</option>
+                        <option value="شنطة أحذية">شنطة أحذية</option>
+                      </select>
+                    : (x.category||'غير مصنف')}
+                  </td>
+                  <td>{x.unit}</td><td>{x.quantity}</td><td>{x.min_qty}</td>
                   <td>
                     {role!=='viewer'&&<>
                       <button type="button" className="light" onClick={()=>setEdit({...x})}>
