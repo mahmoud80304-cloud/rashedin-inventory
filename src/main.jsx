@@ -14,9 +14,10 @@ function App(){
   const [moves,setMoves]=useState([]);
   const [tab,setTab]=useState('items');
   const [search,setSearch]=useState('');
+  const [categoryFilter,setCategoryFilter]=useState('الكل');
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
-  const [form,setForm]=useState({name:'',unit:'قطعة',min_qty:0,quantity:0});
+  const [form,setForm]=useState({name:'',category:'غير مصنف',unit:'قطعة',min_qty:0,quantity:0});
   const [move,setMove]=useState({product_id:'',kind:'in',quantity:1,note:''});
   const [edit,setEdit]=useState(null);
   const [employeeName,setEmployeeName]=useState('');
@@ -142,11 +143,11 @@ function App(){
   async function add(e){
     e.preventDefault();
     setBusy(true);
-    const {error}=await supabase.from('products').insert({...form,name:form.name.trim(),min_qty:Number(form.min_qty),quantity:Number(form.quantity)});
+    const {error}=await supabase.from('products').insert({...form,name:form.name.trim(),category:form.category||'غير مصنف',min_qty:Number(form.min_qty),quantity:Number(form.quantity)});
     setBusy(false);
     if(error)setError(error.message);
     else{
-      setForm({name:'',unit:'قطعة',min_qty:0,quantity:0});
+      setForm({name:'',category:'غير مصنف',unit:'قطعة',min_qty:0,quantity:0});
       load();
     }
   }
@@ -158,7 +159,7 @@ function App(){
     const currentQty=Number(items.find(x=>x.id===edit.id)?.quantity??0);
     const newQty=Number(edit.quantity??currentQty);
     const {error:updateError}=await supabase.from('products')
-      .update({name:edit.name,unit:edit.unit,min_qty:Number(edit.min_qty)})
+      .update({name:edit.name.trim(),category:edit.category||'غير مصنف',unit:edit.unit,min_qty:Number(edit.min_qty)})
       .eq('id',edit.id);
     if(updateError){
       setBusy(false);
@@ -344,9 +345,10 @@ function App(){
   function exportItems(){
     exportCSV(
       'تقرير-الأصناف.csv',
-      ['اسم الصنف','الوحدة','الرصيد الحالي','الحد الأدنى'],
+      ['اسم الصنف','التصنيف','الوحدة','الرصيد الحالي','الحد الأدنى'],
       items.map(x=>[
         x.name,
+        x.category||'غير مصنف',
         x.unit,
         x.quantity,
         x.min_qty
@@ -358,9 +360,10 @@ function App(){
   function exportLowStock(){
     exportCSV(
       'تقرير-النواقص.csv',
-      ['اسم الصنف','الوحدة','الرصيد الحالي','الحد الأدنى','العجز'],
+      ['اسم الصنف','التصنيف','الوحدة','الرصيد الحالي','الحد الأدنى','العجز'],
       lowStock.map(x=>[
         x.name,
+        x.category||'غير مصنف',
         x.unit,
         x.quantity,
         x.min_qty,
@@ -390,8 +393,8 @@ function App(){
   }
 
   const filtered=useMemo(
-    ()=>items.filter(x=>x.name.toLowerCase().includes(search.toLowerCase())),
-    [items,search]
+    ()=>items.filter(x=>x.name.toLowerCase().includes(search.toLowerCase()) && (categoryFilter==='الكل' || (x.category||'غير مصنف')===categoryFilter)),
+    [items,search,categoryFilter]
   );
 
   const lowStock=items.filter(
@@ -480,6 +483,7 @@ function App(){
           <h2>إضافة صنف</h2>
           <form className="grid" onSubmit={add}>
             <label>اسم الصنف<input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label>
+            <label>التصنيف<select value={form.category} onChange={e=>setForm({...form,category:e.target.value})}><option value="غير مصنف">غير مصنف</option><option value="رجالي">رجالي</option><option value="حريمي">حريمي</option></select></label>
             <label>الوحدة<select value={form.unit} onChange={e=>setForm({...form,unit:e.target.value})}>{['قطعة','شنطة','كرتونة','طقم','متر','أخرى'].map(x=><option key={x}>{x}</option>)}</select></label>
             <label>الحد الأدنى<input type="number" min="0" value={form.min_qty} onChange={e=>setForm({...form,min_qty:e.target.value})}/></label>
             {role==='admin'&&<label>الرصيد الابتدائي<input type="number" min="0" step="any" value={form.quantity} onChange={e=>setForm({...form,quantity:e.target.value})}/></label>}
@@ -490,16 +494,21 @@ function App(){
         <section className="card">
           <h2>الأصناف</h2>
           <input placeholder="بحث باسم الصنف..." value={search} onChange={e=>setSearch(e.target.value)}/>
+          <label>عرض التصنيف
+            <select value={categoryFilter} onChange={e=>setCategoryFilter(e.target.value)}>
+              <option value="الكل">كل الأصناف</option><option value="رجالي">رجالي فقط</option><option value="حريمي">حريمي فقط</option><option value="غير مصنف">غير مصنف</option>
+            </select>
+          </label>
           <div className="tablebox">
             <table>
-              <thead><tr><th>الصورة</th><th>الصنف</th><th>الوحدة</th><th>الرصيد</th><th>الحد الأدنى</th><th>إجراءات</th></tr></thead>
+              <thead><tr><th>الصورة</th><th>الصنف</th><th>التصنيف</th><th>الوحدة</th><th>الرصيد</th><th>الحد الأدنى</th><th>إجراءات</th></tr></thead>
               <tbody>
                 {filtered.map(x=><tr key={x.id}>
                   <td>
                     {x.photo_display_url?<img className="thumb" src={x.photo_display_url}/>:<span className="placeholder">بدون صورة</span>}
                     {role!=='viewer'&&<input aria-label="رفع صورة الصنف" type="file" accept="image/*" onChange={e=>uploadPhoto(x.id,e.target.files?.[0])}/>}
                   </td>
-                  <td>{x.name}</td><td>{x.unit}</td><td>{x.quantity}</td><td>{x.min_qty}</td>
+                  <td>{x.name}</td><td>{x.category||'غير مصنف'}</td><td>{x.unit}</td><td>{x.quantity}</td><td>{x.min_qty}</td>
                   <td>
                     {role!=='viewer'&&<>
                       <button type="button" className="light" onClick={()=>setEdit({...x})}>
@@ -686,7 +695,8 @@ function App(){
       {edit&&<div className="modal">
         <form className="card" onSubmit={saveEdit}>
           <h2>تعديل الصنف</h2>
-          <label>الاسم<input value={edit.name} onChange={e=>setEdit({...edit,name:e.target.value})}/></label>
+          <label>الاسم<input required value={edit.name} onChange={e=>setEdit({...edit,name:e.target.value})}/></label>
+          <label>التصنيف<select value={edit.category||'غير مصنف'} onChange={e=>setEdit({...edit,category:e.target.value})}><option value="غير مصنف">غير مصنف</option><option value="رجالي">رجالي</option><option value="حريمي">حريمي</option></select></label>
           <label>الوحدة<input value={edit.unit} onChange={e=>setEdit({...edit,unit:e.target.value})}/></label>
           <label>الحد الأدنى<input type="number" min="0" value={edit.min_qty} onChange={e=>setEdit({...edit,min_qty:e.target.value})}/></label>
           {role==='admin'&&<label>الرصيد الحالي<input type="number" min="0" step="any" value={edit.quantity??0} onChange={e=>setEdit({...edit,quantity:e.target.value})}/></label>}
